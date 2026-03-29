@@ -1,5 +1,3 @@
-.ss-content {
-}
 .ss-game {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

@@ -1,5 +1,6 @@
 const DRAG_THRESHOLD_PX = 8;
 const TS_MAX_WORDS_PER_SQUARE = 8;
+const FS2_SOLUTION_ORDER = [1, 2, 3, 4];
 
 function swapElements(a, b) {
   if (a === b) return;
@@ -23,6 +24,50 @@ function rotateItem(el) {
   applyRotation(el);
 }
 
+function fs2TileId(el) {
+  const raw = el.getAttribute('data-fs-id');
+  if (raw == null || raw === '') return NaN;
+  return Number.parseInt(raw, 10);
+}
+
+function fs2RotationMod360(el) {
+  const d = Number(el.dataset.rotation || 0);
+  return ((d % 360) + 360) % 360;
+}
+
+function updateFs2SolvedState(container) {
+  const tiles = [...container.querySelectorAll('.fs-2-img')];
+  if (tiles.length !== FS2_SOLUTION_ORDER.length) {
+    container.classList.remove('fs-2--solved');
+    return;
+  }
+  const orderOk = tiles.every((el, i) => fs2TileId(el) === FS2_SOLUTION_ORDER[i]);
+  const rotOk = tiles.every((el) => fs2RotationMod360(el) === 0);
+  container.classList.toggle('fs-2--solved', orderOk && rotOk);
+}
+
+function randomizeFs2Start(container) {
+  const tiles = [...container.querySelectorAll('.fs-2-img')];
+  let guard = 0;
+  do {
+    for (const el of tiles) {
+      const steps = Math.floor(Math.random() * 4);
+      el.dataset.rotation = String(steps * 90);
+      applyRotation(el);
+    }
+    const order = [...tiles];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    order.forEach((t) => container.appendChild(t));
+    const orderOk = order.every((el, i) => fs2TileId(el) === FS2_SOLUTION_ORDER[i]);
+    const rotOk = order.every((el) => fs2RotationMod360(el) === 0);
+    guard++;
+    if (!orderOk || !rotOk) break;
+  } while (guard < 120);
+}
+
 function initFs2Grid() {
   const container = document.querySelector('.fs-2');
   if (!container) return;
@@ -38,6 +83,8 @@ function initFs2Grid() {
     if (!el.dataset.rotation) el.dataset.rotation = '0';
     applyRotation(el);
   }
+  randomizeFs2Start(container);
+  updateFs2SolvedState(container);
 
   let activePointerId = null;
   let startX = 0;
@@ -133,6 +180,8 @@ function initFs2Grid() {
     draggedEl = null;
     endSession();
 
+    requestAnimationFrame(() => updateFs2SolvedState(container));
+
     if (suppressClick) {
       const clear = () => {
         suppressClick = false;
@@ -172,22 +221,19 @@ function initFs2Grid() {
   });
 }
 
-
-
-
-
-
-
-
-
-
 const SS_GAME_SOLUTION = [4, 6, 1, 3, 5, 2];
+
+function ssGameCardId(el) {
+  const raw = el.getAttribute('data-ss-id');
+  if (raw == null || raw === '') return NaN;
+  return Number.parseInt(raw, 10);
+}
 
 function updateSsGameSolvedState(container) {
   const items = [...container.querySelectorAll('.ss-game-img')];
   const ok =
     items.length === SS_GAME_SOLUTION.length &&
-    items.every((el, i) => Number(el.dataset.ssId) === SS_GAME_SOLUTION[i]);
+    items.every((el, i) => ssGameCardId(el) === SS_GAME_SOLUTION[i]);
   container.classList.toggle('ss-game--solved', ok);
 }
 
@@ -339,6 +385,8 @@ function initThirdSectionWords() {
   if (!section) return;
 
   const tsWordOrder = [...section.querySelectorAll(':scope > p')];
+  const starPlaceholders = new Map();
+
   for (const p of tsWordOrder) {
     p.classList.add('ts-word');
   }
@@ -352,7 +400,62 @@ function initThirdSectionWords() {
     return wordsEl.querySelectorAll(':scope > p').length;
   }
 
+  function tsStarSrcForWord(p) {
+    let slot = 0;
+    for (let n = 1; n <= 14; n += 1) {
+      if (p.classList.contains(`p${n}`)) {
+        slot = n;
+        break;
+      }
+    }
+    if (slot === 0) slot = tsWordOrder.indexOf(p) + 1;
+    slot = Math.min(Math.max(slot, 1), 16);
+    const file = slot === 16 ? 'star16.svg' : `star-${slot}.svg`;
+    return `./img/third-section/${file}`;
+  }
+
+  function tsPositionClassForWord(p) {
+    for (let n = 1; n <= 14; n += 1) {
+      if (p.classList.contains(`p${n}`)) return `p${n}`;
+    }
+    const i = tsWordOrder.indexOf(p);
+    return i >= 0 ? `p${i + 1}` : 'p1';
+  }
+
+  function insertStarAfterWordLeaves(p) {
+    const i = tsWordOrder.indexOf(p);
+    if (i === -1) return;
+    let before = null;
+    for (let j = i + 1; j < tsWordOrder.length; j += 1) {
+      const q = tsWordOrder[j];
+      if (q.parentNode === section) {
+        before = q;
+        break;
+      }
+    }
+    let img = starPlaceholders.get(p);
+    if (!img) {
+      img = document.createElement('img');
+      img.className = 'ts-word-star';
+      img.alt = '';
+      img.draggable = false;
+      starPlaceholders.set(p, img);
+    }
+    img.src = tsStarSrcForWord(p);
+    img.className = `ts-word-star ${tsPositionClassForWord(p)}`;
+    section.insertBefore(img, before);
+  }
+
+  function removeStarPlaceholder(p) {
+    const img = starPlaceholders.get(p);
+    if (img) {
+      img.remove();
+      starPlaceholders.delete(p);
+    }
+  }
+
   function restoreWordToOriginalSlot(p) {
+    removeStarPlaceholder(p);
     const i = tsWordOrder.indexOf(p);
     if (i === -1) return;
     let before = null;
@@ -417,11 +520,13 @@ function initThirdSectionWords() {
       clone = draggedEl.cloneNode(true);
       clone.classList.add('ts-word-clone');
       clone.classList.remove('ts-word-ghost', 'ts-word--in-square');
+      for (let i = 1; i <= 14; i += 1) {
+        clone.classList.remove(`p${i}`);
+      }
       document.body.appendChild(clone);
       clone.style.position = 'fixed';
       clone.style.left = `${e.clientX - grabOffsetX}px`;
       clone.style.top = `${e.clientY - grabOffsetY}px`;
-      clone.style.width = `${Math.min(r.width + 16, 400)}px`;
       clone.style.boxSizing = 'border-box';
       draggedEl.classList.add('ts-word-ghost');
     }
@@ -439,15 +544,25 @@ function initThirdSectionWords() {
       clone.style.visibility = 'hidden';
       const under = document.elementFromPoint(e.clientX, e.clientY);
       clone.style.visibility = 'visible';
-      const wordsHost = under?.closest?.('.ts-square-words');
+      let wordsHost = under?.closest?.('.ts-square-words');
+      if (!wordsHost) {
+        const sq = under?.closest?.('.ts-content-square');
+        if (sq && section.contains(sq)) {
+          wordsHost = sq.querySelector('.ts-square-words');
+        }
+      }
 
       if (wordsHost && section.contains(wordsHost)) {
         const sameHost = dragOriginParent === wordsHost;
         const count = squareWordCount(wordsHost);
         const wouldAdd = !sameHost;
         if (!wouldAdd || count < TS_MAX_WORDS_PER_SQUARE) {
+          const cameFromField = dragOriginParent === section;
           wordsHost.appendChild(draggedEl);
           draggedEl.classList.add('ts-word--in-square');
+          if (cameFromField) {
+            insertStarAfterWordLeaves(draggedEl);
+          }
         } else {
           snapBackToOrigin(draggedEl);
         }
