@@ -1,0 +1,29 @@
+:root {
+  --custom-blue: #2B6ED4;
+}
+
+body {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+}
+
+h2 {
+  font-size: clamp(11px, 3vw, 46px);
+  color: #fff;
+}
+
+h3 {
+  font-size: clamp(30px, 3vw, 57px);
+  color: #fff;
+}
+
+p {
+  font-size: clamp(8px, 2vw, 31px);
+  color: var(--custom-blue);
+}
+
+.container {
+  max-width: 1282px;
+  margin: 0 auto;
+}
+
